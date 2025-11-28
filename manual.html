@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Guía Interactiva de Instalación Ticket-F</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; color: #1f2937; }
+        .step-content { transition: all 0.3s ease-in-out; }
+        .code-block { font-family: 'Courier New', Courier, monospace; }
+        /* Chart Container Styling per requirements */
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 300px; /* Constrained width for the progress widget */
+            margin-left: auto;
+            margin-right: auto;
+            height: 200px;
+            max-height: 200px;
+        }
+        .active-nav { border-left: 4px solid #3b82f6; background-color: #eff6ff; color: #1d4ed8; }
+        .hidden-section { display: none; }
+        .fade-in { animation: fadeIn 0.5s; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+    <!-- Chosen Palette: Warm Neutrals with Blue Accents (Professional Tech Doc) -->
+    <!-- Application Structure Plan: 
+         Layout: Two-column dashboard layout (Sidebar for Navigation/Progress, Main Area for Step Content).
+         Rationale: The installation process is linear (Step 1 -> 6). A vertical stepper allows users to jump back and forth while maintaining context.
+         Interactive Elements: 
+         1. Dynamic Code Generators: For the database settings, users can input their specific credentials to generate the exact code they need to copy.
+         2. Progress Tracking: Checkboxes for sub-tasks update a global progress state and a Chart.js donut chart.
+         3. Copy-to-Clipboard: Essential for CLI commands to prevent typo errors.
+         4. Contextual Alerts: Warnings from the text (e.g., "Add to PATH") are highlighted visually.
+    -->
+    <!-- Visualization & Content Choices:
+         1. Progress Donut Chart (Chart.js): Visualizes the "Installation Completion" percentage. Goal: Gamify the boring installation process and provide status feedback.
+         2. Code Configurator (JS + DOM): Interactive text replacement. Goal: Make the `settings.py` step error-proof.
+         3. Step Cards (HTML/Tailwind): Chunked information for readability.
+         CONFIRMATION: NO SVG graphics used. NO Mermaid JS used.
+    -->
+</head>
+<body class="h-screen flex flex-col md:flex-row overflow-hidden">
+
+    <!-- Sidebar Navigation -->
+    <aside class="w-full md:w-1/4 bg-white shadow-lg z-10 flex flex-col h-[30vh] md:h-full overflow-y-auto">
+        <div class="p-6 border-b border-gray-100">
+            <h1 class="text-2xl font-bold text-gray-800 tracking-tight">Ticket-F <span class="text-blue-600 text-sm align-top">Docs</span></h1>
+            <p class="text-xs text-gray-500 mt-1">Manual de Instalación v1.0</p>
+        </div>
+        
+        <!-- Progress Widget -->
+        <div class="p-4 bg-gray-50 border-b border-gray-100 flex flex-col items-center justify-center">
+            <p class="text-xs font-semibold text-gray-400 mb-2 uppercase tracking-wide">Progreso de Instalación</p>
+            <div class="chart-container">
+                <canvas id="progressChart"></canvas>
+            </div>
+            <div id="progressText" class="text-lg font-bold text-blue-600 mt-2">0%</div>
+        </div>
+
+        <!-- Navigation Links -->
+        <nav class="flex-1 overflow-y-auto py-4 space-y-1" id="navContainer">
+            <!-- Nav items injected by JS -->
+        </nav>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 h-full overflow-y-auto bg-gray-50 p-4 md:p-8 relative" id="mainScroll">
+        <div class="max-w-4xl mx-auto space-y-6 pb-20">
+            
+            <!-- Header Context -->
+            <div class="bg-white rounded-xl shadow-sm p-6 fade-in">
+                <h2 class="text-xl font-bold text-gray-800 mb-2">Bienvenido al Instalador Interactivo</h2>
+                <p class="text-gray-600 leading-relaxed">
+                    Esta aplicación te guiará paso a paso en la puesta en marcha de <strong>Ticket-F</strong> en Windows. 
+                    A diferencia de un documento estático, aquí podrás marcar tu progreso y generar configuraciones personalizadas.
+                    Sigue las instrucciones en el panel izquierdo para navegar entre las fases.
+                </p>
+            </div>
+
+            <!-- Dynamic Step Content -->
+            <div id="contentArea" class="fade-in">
+                <!-- Content injected by JS -->
+            </div>
+
+            <!-- Navigation Footer -->
+            <div class="flex justify-between items-center pt-6 border-t border-gray-200 mt-8">
+                <button id="prevBtn" class="px-6 py-2 rounded-lg bg-gray-200 text-gray-600 hover:bg-gray-300 transition-colors disabled:opacity-50 font-medium">
+                    ← Anterior
+                </button>
+                <button id="nextBtn" class="px-6 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-md transition-transform transform hover:-translate-y-0.5 font-medium">
+                    Siguiente →
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // --- DATA SOURCE ---
+        const steps = [
+            {
+                id: 1,
+                title: "1. Descarga del Proyecto",
+                intro: "El primer paso es obtener el código fuente. Sin esto, no hay nada que instalar.",
+                content: [
+                    {
+                        type: "text",
+                        text: "Necesitas obtener los archivos base del sistema Ticket-F."
+                    },
+                    {
+                        type: "action",
+                        id: "dl_1",
+                        text: "Obtén el archivo ZIP del proyecto desde tu fuente proporcionada (nube/enlace).",
+                    },
+                    {
+                        type: "action",
+                        id: "dl_2",
+                        text: "Extrae el contenido en una carpeta local accesible.",
+                    },
+                    {
+                        type: "info",
+                        title: "Recomendación de Ruta",
+                        text: "Usa una ruta corta y sin espacios para evitar problemas futuros. Ejemplo sugerido: <strong>C:\\TicketF</strong>"
+                    }
+                ]
+            },
+            {
+                id: 2,
+                title: "2. Instalación de Dependencias",
+                intro: "Ticket-F requiere dos componentes fundamentales: un intérprete (Python) y una base de datos (MySQL).",
+                content: [
+                    {
+                        type: "section_title",
+                        text: "Paso 2.1: Python"
+                    },
+                    {
+                        type: "action",
+                        id: "dep_py",
+                        text: "Instala Python 3.11+ desde el sitio oficial.",
+                        link: "https://www.python.org/downloads/"
+                    },
+                    {
+                        type: "warning",
+                        text: "¡CRÍTICO! Durante la instalación, debes marcar la casilla <strong>'Add Python to PATH'</strong>. Si olvidas esto, los comandos en la terminal no funcionarán."
+                    },
+                    {
+                        type: "section_title",
+                        text: "Paso 2.2: MySQL Server"
+                    },
+                    {
+                        type: "action",
+                        id: "dep_sql",
+                        text: "Descarga e instala MySQL Server.",
+                        link: "https://dev.mysql.com/downloads/installer/"
+                    },
+                    {
+                        type: "info",
+                        title: "Configuración",
+                        text: "Elige 'Developer Default' o 'Server Only'. <strong>Anota la contraseña del usuario root</strong> que crees durante este proceso. La necesitarás en el paso 4."
+                    },
+                    {
+                        type: "section_title",
+                        text: "Paso 2.3: Git (Opcional)"
+                    },
+                    {
+                        type: "action",
+                        id: "dep_git",
+                        text: "Instala Git for Windows si planeas usar control de versiones.",
+                        link: "https://git-scm.com/download/win"
+                    }
+                ]
+            },
+            {
+                id: 3,
+                title: "3. Entorno Virtual",
+                intro: "Aislaremos las librerías del proyecto para no ensuciar tu instalación principal de Python. Esto es una buena práctica estándar.",
+                content: [
+                    {
+                        type: "text",
+                        text: "Abre tu terminal (CMD o PowerShell) y sigue estos comandos en orden."
+                    },
+                    {
+                        type: "code",
+                        label: "Crear entorno",
+                        code: "cd C:\\TicketF\npython -m venv venv",
+                        actionId: "venv_create"
+                    },
+                    {
+                        type: "code",
+                        label: "Activar entorno",
+                        code: ".\\venv\\Scripts\\activate",
+                        actionId: "venv_active",
+                        note: "Verifica que aparezca (venv) al inicio de la línea de comandos."
+                    },
+                    {
+                        type: "code",
+                        label: "Instalar librerías",
+                        code: "pip install -r requirements.txt",
+                        actionId: "venv_install"
+                    }
+                ]
+            },
+            {
+                id: 4,
+                title: "4. Base de Datos",
+                intro: "Ahora conectaremos el código de Ticket-F con tu servidor de base de datos MySQL.",
+                content: [
+                    {
+                        type: "section_title",
+                        text: "4.1 Crear la Base de Datos"
+                    },
+                    {
+                        type: "text",
+                        text: "Ejecuta este SQL en MySQL Workbench:"
+                    },
+                    {
+                        type: "code",
+                        lang: "sql",
+                        code: "CREATE DATABASE ticketf_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;",
+                        actionId: "db_create"
+                    },
+                    {
+                        type: "section_title",
+                        text: "4.2 Generador de Configuración (settings.py)"
+                    },
+                    {
+                        type: "interactive_config",
+                        actionId: "db_config"
+                    }
+                ]
+            },
+            {
+                id: 5,
+                title: "5. Arranque",
+                intro: "Con todo configurado, es hora de inicializar la estructura de datos y encender el motor.",
+                content: [
+                    {
+                        type: "code",
+                        label: "1. Migrar Base de Datos",
+                        code: "python manage.py migrate",
+                        note: "Crea las tablas en MySQL.",
+                        actionId: "run_migrate"
+                    },
+                    {
+                        type: "code",
+                        label: "2. Crear Administrador (Opcional)",
+                        code: "python manage.py createsuperuser",
+                        note: "Sigue los pasos en pantalla para definir usuario y clave.",
+                        actionId: "run_user"
+                    },
+                    {
+                        type: "code",
+                        label: "3. Iniciar Servidor",
+                        code: "python manage.py runserver",
+                        note: "Mantén esta terminal abierta.",
+                        actionId: "run_server"
+                    }
+                ]
+            },
+            {
+                id: 6,
+                title: "6. Acceso Final",
+                intro: "¡Felicidades! Si has llegado hasta aquí sin errores, tu sistema está listo.",
+                content: [
+                    {
+                        type: "success",
+                        text: "Abre tu navegador favorito y visita la siguiente URL:"
+                    },
+                    {
+                        type: "link_button",
+                        url: "http://localhost:8000",
+                        label: "Abrir Ticket-F (http://localhost:8000)",
+                        actionId: "final_test"
+                    },
+                    {
+                        type: "text",
+                        text: "Deberías ver la pantalla de inicio de sesión o bienvenida de Ticket-F."
+                    }
+                ]
+            }
+        ];
+
+        // --- STATE MANAGEMENT ---
+        let currentStepIndex = 0;
+        let completedActions = new Set();
+        let chartInstance = null;
+
+        // --- INIT ---
+        document.addEventListener('DOMContentLoaded', () => {
+            initChart();
+            renderNav();
+            renderStep(0);
+            updateProgress();
+
+            document.getElementById('prevBtn').addEventListener('click', () => changeStep(-1));
+            document.getElementById('nextBtn').addEventListener('click', () => changeStep(1));
+        });
+
+        // --- LOGIC ---
+
+        function initChart() {
+            const ctx = document.getElementById('progressChart').getContext('2d');
+            chartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Completado', 'Pendiente'],
+                    datasets: [{
+                        data: [0, 100],
+                        backgroundColor: ['#3b82f6', '#e5e7eb'],
+                        borderWidth: 0,
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '75%',
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { enabled: false }
+                    }
+                }
+            });
+        }
+
+        function getTotalActions() {
+            let total = 0;
+            steps.forEach(step => {
+                step.content.forEach(item => {
+                    if (item.id || item.actionId) total++;
+                });
+            });
+            return total;
+        }
+
+        function updateProgress() {
+            const total = getTotalActions();
+            const done = completedActions.size;
+            const percent = total === 0 ? 0 : Math.round((done / total) * 100);
+
+            // Update Chart
+            chartInstance.data.datasets[0].data = [done, total - done];
+            chartInstance.update();
+
+            // Update Text
+            document.getElementById('progressText').innerText = `${percent}%`;
+
+            // Update Nav visual indicators
+            renderNav(); // Re-render to show checks
+        }
+
+        function toggleAction(id) {
+            if (completedActions.has(id)) {
+                completedActions.delete(id);
+            } else {
+                completedActions.add(id);
+            }
+            updateProgress();
+            renderStep(currentStepIndex); // Re-render to update checkbox state
+        }
+
+        function changeStep(direction) {
+            const newIndex = currentStepIndex + direction;
+            if (newIndex >= 0 && newIndex < steps.length) {
+                currentStepIndex = newIndex;
+                renderStep(newIndex);
+                renderNav();
+                document.getElementById('mainScroll').scrollTop = 0;
+            }
+        }
+
+        // --- RENDERING ---
+
+        function renderNav() {
+            const nav = document.getElementById('navContainer');
+            nav.innerHTML = '';
+
+            steps.forEach((step, index) => {
+                const btn = document.createElement('button');
+                const isActive = index === currentStepIndex;
+                
+                // Calculate step completion
+                const stepActions = step.content.filter(i => i.id || i.actionId).map(i => i.id || i.actionId);
+                const isStepComplete = stepActions.length > 0 && stepActions.every(id => completedActions.has(id));
+
+                btn.className = `w-full text-left px-6 py-3 flex items-center justify-between transition-colors ${isActive ? 'active-nav' : 'text-gray-600 hover:bg-gray-50'}`;
+                btn.onclick = () => {
+                    currentStepIndex = index;
+                    renderStep(index);
+                    renderNav();
+                };
+
+                btn.innerHTML = `
+                    <span class="text-sm font-medium">${step.title}</span>
+                    ${isStepComplete ? '<span class="text-green-500 font-bold">✓</span>' : ''}
+                `;
+                nav.appendChild(btn);
+            });
+        }
+
+        function renderStep(index) {
+            const step = steps[index];
+            const container = document.getElementById('contentArea');
+            
+            // Buttons State
+            document.getElementById('prevBtn').disabled = index === 0;
+            document.getElementById('nextBtn').style.display = index === steps.length - 1 ? 'none' : 'block';
+
+            let html = `
+                <div class="bg-white rounded-xl shadow-sm p-6 mb-6">
+                    <h1 class="text-3xl font-bold text-gray-800 mb-4">${step.title}</h1>
+                    <p class="text-gray-500 mb-6 italic border-l-4 border-blue-200 pl-4">${step.intro}</p>
+                    <div class="space-y-6">
+            `;
+
+            step.content.forEach(item => {
+                html += renderItem(item);
+            });
+
+            html += `</div></div>`;
+            container.innerHTML = html;
+        }
+
+        function renderItem(item) {
+            // FIX: Check for both 'id' and 'actionId'
+            const uniqueId = item.id || item.actionId;
+            const isChecked = uniqueId && completedActions.has(uniqueId) ? 'checked' : '';
+            
+            // Render logic based on type
+            switch(item.type) {
+                case 'text':
+                    return `<p class="text-gray-700 leading-relaxed">${item.text}</p>`;
+                
+                case 'section_title':
+                    return `<h3 class="text-lg font-bold text-gray-800 mt-6 border-b pb-2">${item.text}</h3>`;
+
+                case 'action':
+                    return `
+                        <label class="flex items-start gap-3 p-3 rounded-lg hover:bg-gray-50 border border-transparent hover:border-gray-200 cursor-pointer transition-all">
+                            <input type="checkbox" class="mt-1 w-5 h-5 text-blue-600 rounded focus:ring-blue-500" 
+                                onchange="toggleAction('${item.id}')" ${isChecked}>
+                            <div class="flex-1">
+                                <span class="text-gray-800 font-medium">${item.text}</span>
+                                ${item.link ? `<br><a href="${item.link}" target="_blank" class="text-blue-500 text-sm hover:underline">Abrir enlace ↗</a>` : ''}
+                            </div>
+                        </label>
+                    `;
+
+                case 'info':
+                    return `
+                        <div class="bg-blue-50 text-blue-800 p-4 rounded-lg flex gap-3">
+                            <span class="text-xl">ℹ️</span>
+                            <div>
+                                <strong class="block mb-1">${item.title}</strong>
+                                <span class="text-sm opacity-90">${item.text}</span>
+                            </div>
+                        </div>
+                    `;
+
+                case 'warning':
+                    return `
+                        <div class="bg-amber-50 text-amber-800 p-4 rounded-lg border-l-4 border-amber-400">
+                            <strong class="block mb-1">⚠️ Atención</strong>
+                            <span class="text-sm">${item.text}</span>
+                        </div>
+                    `;
+
+                case 'code':
+                    return `
+                        <div class="bg-gray-900 rounded-lg overflow-hidden shadow-lg my-4 group">
+                            <div class="flex justify-between items-center bg-gray-800 px-4 py-2">
+                                <span class="text-gray-400 text-xs font-mono">${item.label || 'Terminal'}</span>
+                                <div class="flex gap-2">
+                                    ${item.actionId ? `<input type="checkbox" title="Marcar como hecho" class="w-4 h-4" onchange="toggleAction('${item.actionId}')" ${isChecked}>` : ''}
+                                    <button onclick="copyToClipboard(this, \`${item.code.replace(/\\/g, '\\\\').replace(/`/g, '\\`')}\`)" class="text-xs text-white bg-gray-700 hover:bg-gray-600 px-2 py-1 rounded">Copiar</button>
+                                </div>
+                            </div>
+                            <pre class="p-4 text-green-400 font-mono text-sm overflow-x-auto whitespace-pre-wrap">${item.code}</pre>
+                            ${item.note ? `<div class="bg-gray-800 px-4 py-2 text-gray-400 text-xs italic border-t border-gray-700">💡 ${item.note}</div>` : ''}
+                        </div>
+                    `;
+
+                case 'interactive_config':
+                    return `
+                        <div class="bg-white border-2 border-dashed border-blue-200 p-6 rounded-xl">
+                            <h4 class="font-bold text-gray-700 mb-4">Generador de Configuración Django</h4>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                                <div>
+                                    <label class="block text-xs font-bold text-gray-500 mb-1">Tu Usuario MySQL</label>
+                                    <input type="text" id="db_user_input" value="root" class="w-full border rounded p-2 text-sm" oninput="updateConfigGen()">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-gray-500 mb-1">Tu Contraseña MySQL</label>
+                                    <input type="text" id="db_pass_input" placeholder="Ej: 123456" class="w-full border rounded p-2 text-sm" oninput="updateConfigGen()">
+                                </div>
+                            </div>
+                            <div class="bg-gray-900 rounded-lg p-4 relative">
+                                <button onclick="copyGeneratedConfig()" class="absolute top-2 right-2 text-xs bg-blue-600 text-white px-2 py-1 rounded hover:bg-blue-700">Copiar</button>
+                                <pre id="config_output" class="text-gray-300 font-mono text-xs whitespace-pre-wrap">DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.mysql',
+        'NAME': 'ticketf_db',
+        'USER': 'root',
+        'PASSWORD': 'tu_password',
+        'HOST': 'localhost',
+        'PORT': '3306',
+    }
+}</pre>
+                            </div>
+                            <div class="mt-2 flex items-center gap-2">
+                                <input type="checkbox" id="check_config" onchange="toggleAction('${item.actionId}')" ${isChecked}>
+                                <label for="check_config" class="text-sm text-gray-600 cursor-pointer">He actualizado mi archivo settings.py</label>
+                            </div>
+                        </div>
+                    `;
+                
+                case 'success':
+                    return `<div class="p-6 bg-green-50 text-green-800 rounded-xl text-center text-lg font-bold">${item.text}</div>`;
+
+                case 'link_button':
+                    return `
+                        <div class="flex flex-col items-center justify-center my-6 gap-2">
+                            <a href="${item.url}" target="_blank" onclick="toggleAction('${item.actionId}')" class="bg-blue-600 text-white text-lg font-bold py-4 px-8 rounded-full shadow-lg hover:bg-blue-700 hover:scale-105 transition-transform flex items-center gap-2">
+                                🚀 ${item.label}
+                            </a>
+                            <p class="text-xs text-gray-400">Al hacer clic se marcará este paso como completado.</p>
+                        </div>
+                    `;
+
+                default: return '';
+            }
+        }
+
+        // --- UTILS ---
+
+        function copyToClipboard(btn, text) {
+            navigator.clipboard.writeText(text).then(() => {
+                const original = btn.innerText;
+                btn.innerText = "¡Copiado!";
+                btn.classList.add('bg-green-600');
+                setTimeout(() => {
+                    btn.innerText = original;
+                    btn.classList.remove('bg-green-600');
+                }, 2000);
+            });
+        }
+
+        function updateConfigGen() {
+            const user = document.getElementById('db_user_input').value || 'root';
+            const pass = document.getElementById('db_pass_input').value || 'tu_password';
+            
+            const code = `DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.mysql',
+        'NAME': 'ticketf_db',
+        'USER': '${user}',
+        'PASSWORD': '${pass}',
+        'HOST': 'localhost',
+        'PORT': '3306',
+    }
+}`;
+            document.getElementById('config_output').textContent = code;
+        }
+
+        function copyGeneratedConfig() {
+            const text = document.getElementById('config_output').textContent;
+            navigator.clipboard.writeText(text).then(() => alert("Código copiado al portapapeles"));
+        }
+
+    </script>
+</body>
+</html>
